@@ -1,5 +1,11 @@
+#include <stdlib.h>   
+#include <string.h>   
 #include "systemcalls.h"
-
+#include <syslog.h>
+#include <errno.h>
+#include <sys/wait.h>
+#include <fcntl.h>
+#include <unistd.h>
 /**
  * @param cmd the command to execute with system()
  * @return true if the command in @param cmd was executed
@@ -16,8 +22,31 @@ bool do_system(const char *cmd)
  *   and return a boolean true if the system() call completed with success
  *   or false() if it returned a failure
 */
+    if (cmd == NULL)
+    {
+    	syslog(LOG_ERR, "do_system: cmd is NULL");
+        return false;
+    }
 
-    return true;
+    int status = system(cmd);
+
+    if (status == -1)
+    {
+	syslog(LOG_ERR, "do_system : system( %s) failed %s", cmd , strerror(errno));
+	return false;
+    }
+    if (status == 0 )
+    {
+	return true;
+    }
+    else
+    {
+	/*the upper 8 bits of status hold the exit status so shift the status 8 bits and mask it just to be sure  */
+	syslog(LOG_ERR, "do_system : system(%s) failed with exit code %d",cmd,((status>>8)& 0xff)); 
+ 	return false;
+    }
+
+
 }
 
 /**
@@ -49,6 +78,7 @@ bool do_exec(int count, ...)
     // and may be removed
     command[count] = command[count];
 
+    va_end(args);
 /*
  * TODO:
  *   Execute a system command by calling fork, execv(),
@@ -59,14 +89,53 @@ bool do_exec(int count, ...)
  *
 */
 
-    va_end(args);
 
-    return true;
+    pid_t pid = fork();
+    if (pid == -1)
+    {
+        syslog(LOG_ERR, "do_exec : fork() failed %s " ,strerror(errno));
+	return false;
+    }
+    else if (pid > 0)
+    {
+        /* parent process */
+        int wstatus;
+        pid_t wait_status = waitpid (pid ,&wstatus, 0);
+	if (wait_status == -1)
+	{
+		syslog(LOG_ERR,"do_exec : waitpid()  failed %s",strerror(errno));
+		return false;
+	}
+       if(WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0)
+       		return true;
+       
+       if (WIFEXITED(wstatus))
+		syslog(LOG_ERR,"do_exec :waitpid() failed %d ",WEXITSTATUS(wstatus));
+	
+	
+       if(WIFSIGNALED(wstatus))
+       		syslog(LOG_ERR,"do_exec :waitpid() failed %d ",WTERMSIG(wstatus));
+	
+	return false;
+    }
+    else if (!pid)
+    {
+        /* child process*/
+        int execv_status = execv(command[0],command);
+        if (execv_status == -1)
+        {
+        	syslog(LOG_ERR, "do_exec : execv(%s,argv) failed : %s",command[0],strerror(errno));
+	}
+	_exit(1);
+    }
+
+
+    return false;
 }
 
 /**
 * @param outputfile - The full path to the file to write with command output.
-*   This file will be closed at completion of the function call.
+*   This file wi ll be closed at completion of the function call.
 * All other parameters, see do_exec above
 */
 bool do_exec_redirect(const char *outputfile, int count, ...)
@@ -84,7 +153,7 @@ bool do_exec_redirect(const char *outputfile, int count, ...)
     // and may be removed
     command[count] = command[count];
 
-
+    va_end(args);
 /*
  * TODO
  *   Call execv, but first using https://stackoverflow.com/a/13784315/1446624 as a refernce,
@@ -93,7 +162,62 @@ bool do_exec_redirect(const char *outputfile, int count, ...)
  *
 */
 
-    va_end(args);
+    int fd = open(outputfile ,O_WRONLY|O_TRUNC|O_CREAT, 0644);
+    if(fd < 0)
+    {
+	syslog(LOG_ERR, "do_exec_redirect: open failed %s",strerror(errno));
+    	return false; 
+    }
+    fflush(stdout);	
+    pid_t pid = fork();
+    if(pid == -1) 
+    {
+	syslog(LOG_ERR, "do_exec_redirect(): fork() failed  %s ", strerror(errno));
+	close(fd);
+        return false;
+    }
+    else if(pid> 0)
+    {
+    	/*parent process*/
+	close(fd);
+        int wstatus;
+        pid_t wait_status = waitpid(pid , &wstatus ,0);
+        if (wait_status == -1) 
+        {
+		syslog(LOG_ERR, "do_exec_redirect: waitpid() failed %s",strerror(errno));
+		return false;
+        }
+        if( (WEXITSTATUS(wstatus) == 0 )  && WIFEXITED(wstatus) )
+	{
+		return true;
+	}
+	
+        if (WIFEXITED(wstatus))
+                syslog(LOG_ERR,"do_exec :waitpid() failed %d ",WEXITSTATUS(wstatus));
 
-    return true;
+
+       if(WIFSIGNALED(wstatus))
+                syslog(LOG_ERR,"do_exec :waitpid() failed %d ",WTERMSIG(wstatus));
+
+        return false;
+    }
+    else if (!pid)
+    {
+        /* child process*/
+   	int fd_dup =  dup2(fd,1);
+	if(fd_dup  < 0)
+	{
+		syslog(LOG_ERR,"do_exec_redirect : dup2() failed %s ",strerror(errno));
+		_exit(1);
+	}
+        close(fd);
+        int execv_status = execv(command[0],command);
+        if (execv_status == -1)
+        {
+                syslog(LOG_ERR, "do_exec : execv(%s,argv) failed : %s",command[0],strerror(errno));
+        }
+        _exit(1);
+    }
+
+    return false;
 }
