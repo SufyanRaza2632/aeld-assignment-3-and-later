@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 #This scripts take two arguments. The first argument is the path to the directory and the second Argument is the search String
 #Author: Muhammad Sufyan Raza
 
