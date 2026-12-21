@@ -2,11 +2,15 @@ CROSS_COMPILE ?=
 CC = ${CROSS_COMPILE}gcc 
 CFLAGS = -Wall -Wextra
 
-clean: 
-	rm -r *.o aesdsocket
-
-all: aesdsocket.c
-	 ${CC} $^  ${CFLAGS} -o $@
+all: aesdsocket
+	
+aesdsocket:aesdsocket.c
+	${CC}   ${CFLAGS} -o $@ $^ 
 
 default: aesdsocket.c
-	${CC} $^ ${CFLAGS} -o $@ 
+	${CC}  ${CFLAGS} -o $@ $^ 
+	
+	
+clean: 
+	rm -f *.o aesdsocket
+
