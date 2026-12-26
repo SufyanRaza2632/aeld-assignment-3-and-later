@@ -227,9 +227,25 @@ static int handle_client(int client_fd, int file_fd)
 				ret = -1;
 				break;		/* leaves the inner while */
 			}
-
-			/* TODO (2f): send the full file content back to the client here */
-
+		
+			int return_file = open(DATA_FILE_PATH, O_RDONLY );
+			if (return_file == -1)
+			{
+				ret = -1;
+				break;
+			}
+			int return_bytes = 1;
+		        while(return_bytes != 0)
+		        {
+			char tmp_file_read[1024];
+			 return_bytes = read(return_file, tmp_file_read, sizeof(tmp_file_read));	
+			if (write_all(client_fd, tmp_file_read, return_bytes) == -1) {
+				ret = -1;
+				break;		/* leaves the inner while */
+			}
+			
+			}
+			
 			size_t remaining = byte_count - packet_len;
 			memmove(buff, newline + 1, remaining + 1);	/* +1 also moves the '\0' */
 			byte_count = remaining;
