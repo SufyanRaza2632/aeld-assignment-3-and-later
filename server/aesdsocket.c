@@ -56,6 +56,12 @@ static int setup_signal_handlers(void)
 		syslog(LOG_ERR, "setup_signal_handlers(): sigaction(SIGTERM) failed: %m");
 		return -1;
 	}
+	
+	sa.sa_handler = SIG_IGN;
+	if (sigaction(SIGPIPE, &sa, NULL) == -1) {
+		syslog(LOG_ERR, "setup_signal_handlers(): sigaction(SIGPIPE) failed: %m");
+		return -1;
+	}
 
 	return 0;
 }
@@ -165,6 +171,40 @@ static int write_all(int fd, const char *buf, size_t len)
 }
 
 /* ------------------------------------------------------------------ */
+/* Send File 	                                                     */
+/* ------------------------------------------------------------------ */
+
+static int send_file(int fd, const char * Path)
+{
+	int return_file = open(Path, O_RDONLY );
+	if (return_file == -1)
+	{
+		return -1;
+	}
+	int return_bytes = 1;
+	while(return_bytes != 0)
+	{
+		char tmp_file_read[1024];
+	        return_bytes = read(return_file, tmp_file_read, sizeof(tmp_file_read));	
+		if (return_bytes == -1)
+		{
+			close(return_file);
+			return -1;
+		}
+		if (write_all(fd, tmp_file_read, return_bytes) == -1) 
+		{
+			close(return_file);
+			return -1;
+		}
+			
+	}
+	
+	close(return_file);
+	return 0;
+			
+}
+
+/* ------------------------------------------------------------------ */
 /* Client handling                                                     */
 /* ------------------------------------------------------------------ */
 
@@ -224,28 +264,16 @@ static int handle_client(int client_fd, int file_fd)
 			size_t packet_len = (size_t)(newline - buff) + 1;
 
 			if (write_all(file_fd, buff, packet_len) == -1) {
-				ret = -1;
-				break;		/* leaves the inner while */
+				ret =-1;
+				break;
+						
 			}
 		
-			int return_file = open(DATA_FILE_PATH, O_RDONLY );
-			if (return_file == -1)
-			{
+			if (send_file(client_fd, DATA_FILE_PATH) == -1) {
 				ret = -1;
 				break;
+				
 			}
-			int return_bytes = 1;
-		        while(return_bytes != 0)
-		        {
-			char tmp_file_read[1024];
-			 return_bytes = read(return_file, tmp_file_read, sizeof(tmp_file_read));	
-			if (write_all(client_fd, tmp_file_read, return_bytes) == -1) {
-				ret = -1;
-				break;		/* leaves the inner while */
-			}
-			
-			}
-			
 			size_t remaining = byte_count - packet_len;
 			memmove(buff, newline + 1, remaining + 1);	/* +1 also moves the '\0' */
 			byte_count = remaining;
@@ -283,25 +311,31 @@ int main(void)
 		goto cleanup;
 	}
 
-	/* TODO (2h): accept loop; currently one client only */
-	client_fd = accept_client(listen_fd, client_ip, sizeof(client_ip));
-	if (client_fd == -1) {
-		/* Signal during accept() is a normal shutdown, anything else an error */
-		if (!shutdown_requested)
-			ret = -1;
-		goto cleanup;
-	}
-
 	file_fd = open_data_file(DATA_FILE_PATH);
+
+
 	if (file_fd == -1) {
 		ret = -1;
 		goto cleanup;
 	}
 
-	if (handle_client(client_fd, file_fd) == -1)
-		ret = -1;
+	while (!shutdown_requested)
+	{
+		client_fd = accept_client(listen_fd, client_ip, sizeof(client_ip));
+		if (client_fd == -1) {
+			/* Signal during accept() is a normal shutdown, anything else an error */
+			if (!shutdown_requested)
+				ret = -1;
+			break;
+		}
 
-	/* TODO (2g): log "Closed connection from <ip>" here */
+
+		handle_client(client_fd, file_fd);			
+
+		syslog(LOG_INFO, "Closed connection from %s", client_ip);
+		close(client_fd);
+		client_fd = -1;
+	}	
 
 cleanup:
 	if (shutdown_requested)
@@ -312,7 +346,9 @@ cleanup:
 		close(client_fd);
 	if (listen_fd != -1)
 		close(listen_fd);
-	/* TODO (2i): delete DATA_FILE_PATH on signal exit */
+	
+	if (shutdown_requested)
+		unlink(DATA_FILE_PATH);
 	closelog();
 	return ret;
 }
