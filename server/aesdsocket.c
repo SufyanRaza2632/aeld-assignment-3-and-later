@@ -285,18 +285,81 @@ static int handle_client(int client_fd, int file_fd)
 	free(buff);
 	return ret;
 }
+/* Daemon mode */
+static int daemon_mode_init(void)
+{
+	pid_t pid = fork();
+	if (pid == -1)
+	{
+		syslog(LOG_ERR, "daemon_mode_init(): fork() failed: %m");
+		return -1 ;
+	}
+	if (pid > 0)
+	{
+		_exit (0);	
+	}
+	
+	pid = setsid();
+	if( pid == -1)
+	{
+		syslog(LOG_ERR, "daemon_mode_init(): setsid() failed: %m");
+		return -1;
+	}
+	
+	int ret = chdir("/");
+	if (ret == -1)
+	{
+		syslog(LOG_ERR, "daemon_mode_init(): chdir() failed: %m");
+		return -1;
+	}
+	int fd = open("/dev/null" ,O_RDWR);
+	if (fd == -1)
+	{
+		syslog(LOG_ERR, "daemon_mode_init(): open() failed: %m");
+		return -1;
+	}
+	ret = dup2( fd, 2);
+	if (ret == -1)
+	{
+		syslog(LOG_ERR, "daemon_mode_init(): dup2() failed: %m");
+		return -1;
+	}
+	ret = dup2(fd,1);
+	if (ret == -1)
+	{
+		syslog(LOG_ERR, "daemon_mode_init(): dup2() failed: %m");
+		return -1;
+	}
+	ret = dup2(fd,0);
+	if (ret == -1)
+	{
+		syslog(LOG_ERR, "daemon_mode_init(): dup2() failed: %m");
+		return -1;
+	}
+	if (fd > STDERR_FILENO)
+		close(fd);
+	return 0;
+}	
 
 /* ------------------------------------------------------------------ */
 /* main                                                                */
 /* ------------------------------------------------------------------ */
 
-int main(void)
+int main(int argc ,char * argv[])
 {
 	char client_ip[INET_ADDRSTRLEN];
 	int listen_fd = -1;
 	int client_fd = -1;
 	int file_fd   = -1;
 	int ret = 0;
+	int daemon_mode = 0;
+	
+	if ((argc == 2) && (!(strcmp(argv[1],"-d"))))
+	{
+
+		daemon_mode =1;
+	}
+	
 
 	openlog("aesdsocket", LOG_PID, LOG_USER);
 
@@ -310,7 +373,16 @@ int main(void)
 		ret = -1;
 		goto cleanup;
 	}
-
+	
+	if (daemon_mode)
+	{
+		int ret_daemon_mode = daemon_mode_init();
+		if (ret_daemon_mode == -1)
+		{
+			ret = -1;
+			goto cleanup;
+		}
+	}
 	file_fd = open_data_file(DATA_FILE_PATH);
 
 
