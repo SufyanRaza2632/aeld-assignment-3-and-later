@@ -1,7 +1,6 @@
 /*
  * aesdsocket.c - AESD assignment 5 socket server
  *
- * Remaining work is marked with "TODO".
  */
 
 #include <arpa/inet.h>
@@ -56,7 +55,7 @@ static int setup_signal_handlers(void)
 		syslog(LOG_ERR, "setup_signal_handlers(): sigaction(SIGTERM) failed: %m");
 		return -1;
 	}
-	
+
 	sa.sa_handler = SIG_IGN;
 	if (sigaction(SIGPIPE, &sa, NULL) == -1) {
 		syslog(LOG_ERR, "setup_signal_handlers(): sigaction(SIGPIPE) failed: %m");
@@ -196,12 +195,12 @@ static int send_file(int fd, const char * Path)
 			close(return_file);
 			return -1;
 		}
-			
+
 	}
-	
+
 	close(return_file);
 	return 0;
-			
+
 }
 
 /* ------------------------------------------------------------------ */
@@ -266,13 +265,13 @@ static int handle_client(int client_fd, int file_fd)
 			if (write_all(file_fd, buff, packet_len) == -1) {
 				ret =-1;
 				break;
-						
+
 			}
-		
+
 			if (send_file(client_fd, DATA_FILE_PATH) == -1) {
 				ret = -1;
 				break;
-				
+
 			}
 			size_t remaining = byte_count - packet_len;
 			memmove(buff, newline + 1, remaining + 1);	/* +1 also moves the '\0' */
@@ -296,16 +295,16 @@ static int daemon_mode_init(void)
 	}
 	if (pid > 0)
 	{
-		_exit (0);	
+		_exit (0);
 	}
-	
+
 	pid = setsid();
 	if( pid == -1)
 	{
 		syslog(LOG_ERR, "daemon_mode_init(): setsid() failed: %m");
 		return -1;
 	}
-	
+
 	int ret = chdir("/");
 	if (ret == -1)
 	{
@@ -339,7 +338,7 @@ static int daemon_mode_init(void)
 	if (fd > STDERR_FILENO)
 		close(fd);
 	return 0;
-}	
+}
 
 /* ------------------------------------------------------------------ */
 /* main                                                                */
@@ -353,13 +352,13 @@ int main(int argc ,char * argv[])
 	int file_fd   = -1;
 	int ret = 0;
 	int daemon_mode = 0;
-	
+
 	if ((argc == 2) && (!(strcmp(argv[1],"-d"))))
 	{
 
 		daemon_mode =1;
 	}
-	
+
 
 	openlog("aesdsocket", LOG_PID, LOG_USER);
 
@@ -373,7 +372,7 @@ int main(int argc ,char * argv[])
 		ret = -1;
 		goto cleanup;
 	}
-	
+
 	if (daemon_mode)
 	{
 		int ret_daemon_mode = daemon_mode_init();
@@ -402,12 +401,12 @@ int main(int argc ,char * argv[])
 		}
 
 
-		handle_client(client_fd, file_fd);			
+		handle_client(client_fd, file_fd);
 
 		syslog(LOG_INFO, "Closed connection from %s", client_ip);
 		close(client_fd);
 		client_fd = -1;
-	}	
+	}
 
 cleanup:
 	if (shutdown_requested)
@@ -418,7 +417,7 @@ cleanup:
 		close(client_fd);
 	if (listen_fd != -1)
 		close(listen_fd);
-	
+
 	if (shutdown_requested)
 		unlink(DATA_FILE_PATH);
 	closelog();
