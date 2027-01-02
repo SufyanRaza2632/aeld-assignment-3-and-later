@@ -3,12 +3,19 @@
 case "$1" in
 	start)
 	echo "aesdsocket server start"
-	
+	 # starts(-S) the process name (-n) aesdsocket after checking if the process with same name is not already running  at the path (-a) /usr...
+         # (--) marks the end of reading args for start-stop-daemon  the remaining args (-d) are then sent to the running program(aesdsocket)
+
+	start-stop-daemon -S -n aesdsocket  -a /usr/bin/aesdsocket -- -d
 	;;
 
-	stop
+	stop)
 	echo "aesdsocket server stop"
+	start-stop-daemon -K   -n aesdsocket  					  # stops(-K) the process named(-n) aesdsocket
 	;;
 
-
+	*)									  # default case
+	echo "Usage $0 {start | stop } "
+	exit 1
+	;;
 esac
